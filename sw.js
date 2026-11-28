@@ -1,5 +1,5 @@
 // Service worker: guarda o visual para abrir rápido e funcionar mesmo sem internet (os dados sempre vêm do Firebase)
-const V='sedex-estoque-v1';
+const V='sedex-estoque-v2';
 const A=['./','index.html','loja.html','comprador.html','dono.html','style.css','comum.js','avisos.js','firebase-config.js','logo.png','icon-192.png','icon-512.png','manifest.json'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(A)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!=V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
