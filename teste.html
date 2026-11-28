@@ -1,15 +1,25 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Teste dos arquivos</title></head>
-<body style="font:17px/1.5 sans-serif;padding:16px"><h2>Teste dos arquivos</h2><div id="o">Testando...</div>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagnóstico Sedex do Açaí</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#222}body{margin:0;background:#fff7d7;padding:16px}.head{background:linear-gradient(120deg,#702c91,#a43ac1);color:white;border-bottom:5px solid #ffca18;border-radius:18px;padding:18px}.head h1{margin:0;font-size:1.3rem}.head p{margin:8px 0 0}.card{background:white;border-radius:14px;padding:14px;margin:12px 0;box-shadow:0 2px 10px #0001}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.status{font-weight:700}.ok{color:#15803d}.bad{color:#b91c1c}.warn{color:#a16207}.muted{color:#666;font-size:.9rem}button{border:0;border-radius:12px;background:#7d2ba0;color:#fff;padding:12px 16px;font-weight:700;font-size:1rem}#errors{white-space:pre-wrap;word-break:break-word;color:#b91c1c}iframe{width:100%;height:600px;border:2px solid #ddd;border-radius:12px;background:white}
+</style></head><body>
+<div class="head"><h1>🧪 Diagnóstico do Estoque</h1><p>Verifica arquivos publicados e abre o painel da Loja isolado, capturando erros JavaScript.</p></div>
+<div class="card"><div id="summary" class="status warn">Diagnóstico iniciando…</div><p class="muted">Use esta página para localizar se o erro vem de arquivo ausente, JavaScript ou do painel Loja.</p><button id="run">Rodar diagnóstico novamente</button></div>
+<div class="card"><h2>Arquivos</h2><div id="files"></div></div>
+<div class="card"><h2>Erros capturados ao abrir Loja</h2><div id="errors">Aguardando carregamento…</div></div>
+<div class="card"><h2>Painel da Loja em teste</h2><p class="muted">O iframe é carregado com parâmetro anti-cache. Os erros capturados aparecem acima.</p><iframe id="shop" title="Painel da Loja em diagnóstico"></iframe></div>
 <script>
-const A=['index.html','loja.html','comprador.html','dono.html','style.css','comum.js','firebase-config.js','logo.png'];
-(async()=>{let h='';
-for(const f of A){try{const r=await fetch(f+'?t='+Date.now());h+=`<p>${r.ok?'✅':'❌ FALTA'} ${f} (${r.status})</p>`;
- if(r.ok&&f=='firebase-config.js'){const t=await r.text();
-  if(!/export\s+const\s+firebaseConfig/.test(t))h+='<p>⚠️ firebase-config.js não tem "export const firebaseConfig"</p>';
-  if(/COLE_AQUI/.test(t))h+='<p>⚠️ firebase-config.js ainda tem COLE_AQUI</p>';
-  if(/^\s*import\s/m.test(t))h+='<p>⚠️ firebase-config.js tem linha "import": apague</p>'}
- if(r.ok&&f=='comum.js'&&/firebase-auth/.test(await r.text()))h+='<p>⚠️ comum.js é a versão ANTIGA (com login): suba o novo</p>';
-}catch(e){h+=`<p>❌ ${f}: ${e.message}</p>`}}
-try{await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');h+='<p>✅ Firebase carrega</p>'}catch(e){h+='<p>❌ Firebase não carrega: '+e.message+'</p>'}
-document.getElementById('o').innerHTML=h})()
+const assets=['index.html','loja.html','comprador.html','dono.html','style.css','comum.js','avisos.js','firebase-config.js','manifest.json','sw.js','logo.png','icon-192.png','icon-512.png'];
+const filesEl=document.getElementById('files'),errorsEl=document.getElementById('errors'),summaryEl=document.getElementById('summary'),iframe=document.getElementById('shop');
+let captured=[];
+function reportError(message){captured.push(String(message));errorsEl.textContent=captured.join('\n\n');}
+function run(){filesEl.innerHTML='';captured=[];errorsEl.textContent='Carregando painel e verificando arquivos…';summaryEl.textContent='Diagnóstico em execução…';summaryEl.className='status warn';
+Promise.all(assets.map(async file=>{try{const r=await fetch(file+'?diag='+Date.now(),{cache:'no-store'});const row=document.createElement('div');row.className='row';row.innerHTML='<span class="status '+(r.ok?'ok':'bad')+'">'+(r.ok?'✅':'❌')+'</span><span>'+file+'</span><span class="muted">HTTP '+r.status+'</span>';filesEl.appendChild(row);return {file,ok:r.ok,status:r.status};}catch(e){const row=document.createElement('div');row.className='row';row.innerHTML='<span class="status bad">❌</span><span>'+file+'</span><span class="muted">'+e.message+'</span>';filesEl.appendChild(row);return {file,ok:false,error:e.message};}})).then(results=>{
+const missing=results.filter(x=>!x.ok);if(missing.length)reportError('Falha ao buscar arquivo(s): '+missing.map(x=>x.file).join(', '));
+iframe.onload=()=>{try{iframe.contentWindow.addEventListener('error',ev=>reportError('Erro no iframe: '+(ev.message||ev.error||'erro desconhecido')+' | '+(ev.filename||'')+':'+(ev.lineno||'')),true);iframe.contentWindow.addEventListener('unhandledrejection',ev=>reportError('Promise rejeitada: '+(ev.reason?.stack||ev.reason)),true);}catch(e){reportError('Não consegui instalar captura de erros: '+e.message)}setTimeout(()=>{if(captured.length===0){errorsEl.textContent='Nenhum erro de JavaScript capturado até agora. Se o painel ficou vazio, envie também este print e diga o que aparece.';summaryEl.textContent=missing.length?'Diagnóstico terminou com arquivo(s) faltando.':'Diagnóstico terminou sem erros capturados.';summaryEl.className='status '+(missing.length?'bad':'ok');}else{summaryEl.textContent='Foram capturados '+captured.length+' erro(s). Envie a captura desta página.';summaryEl.className='status bad';}},2500);};iframe.src='loja.html?diag='+Date.now();
+});}
+document.getElementById('run').addEventListener('click',run);run();
 </script></body></html>
