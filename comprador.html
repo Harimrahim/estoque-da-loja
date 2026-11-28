@@ -15,11 +15,16 @@ addEventListener("error",function(e){m(e.message||("não carregou "+(e.target&&(
 </section>
 <section id="cot" class="hide">
  <h2>💲 Cotação e histórico de preços</h2>
- <div class="card"><button class="b" id="cotNova">➕ Nova pesquisa de preços</button><button class="s" id="cotAnalise">📊 Analisar pesquisas</button><button class="s" id="cotBaixar">⬇️ Baixar comparativo CSV</button></div>
- <div id="cotForm" class="card hide"><h3>Nova pesquisa</h3><label>Produto</label><select id="cotItem"></select><label>Data da pesquisa</label><input id="cotData" type="date"><div id="cotLinhas"></div><button class="s" id="cotAddLinha">＋ Adicionar estabelecimento</button><label>Observações</label><input id="cotObs" placeholder="Promoção, marca, tamanho..."><button class="b" id="cotSalvar">💾 Salvar pesquisa</button><button class="s" id="cotCancelar">Cancelar</button></div>
- <div id="cotAnaliseBox" class="card hide"></div>
- <h3>Histórico de compras reais</h3><input id="cq2" placeholder="🔎 Buscar item" autocomplete="off"><div id="cl2"></div>
- <h3>Pesquisas de preços salvas</h3><input id="cotBusca" placeholder="🔎 Buscar produto ou estabelecimento" autocomplete="off"><div id="cotHistorico"></div>
+ <div class="card"><h3>🔎 Nova pesquisa de preços</h3>
+ <small>Pesquisas não registram compra nem alteram estoque.</small>
+ <select id="qproduto"><option value="">Selecione o produto</option></select>
+ <input id="qdata" type="date"><div id="qfornecedores"></div>
+ <button class="b" id="qadd">＋ Adicionar fornecedor</button>
+ <button class="b" id="qsave">💾 Salvar pesquisa</button></div>
+ <div class="card"><h3>📊 Analisar pesquisas</h3>
+ <input id="cq2" placeholder="🔎 Buscar item" autocomplete="off">
+ <button class="b" id="qdownload">⬇️ Baixar comparativo CSV</button></div>
+ <div id="cl2"></div>
 </section>
 <section id="est" class="hide">
  <div id="seedc" class="card hide"><b>Comece pelos itens do cardápio</b><br><small>Carrega os adicionais do copo de 700ml e as embalagens. Depois você ajusta os mínimos e adiciona o que faltar.</small><button class="b" id="seed">Carregar itens do cardápio</button></div>
@@ -66,7 +71,7 @@ const novo=o=>({...o,estoque:0,validade:'',consumoMedio:0,ultimoFechamento:'',at
 const mesmo=n=>L.some(i=>i.nome.toLowerCase()==n.toLowerCase());
 function setAba(n){document.querySelectorAll('main>section').forEach(s=>s.classList.toggle('hide',s.id!=n));[...$('tabs').children].forEach((b,k)=>b.classList.toggle('on',T[k][0]==n));
  $('tabs').classList.toggle('hide',n=='menu'||n=='semana'||n=='cot');$('voltar').classList.toggle('hide',n=='menu');
- if(n=='semana')rSem();if(n=='cot'){carregarCotacoes().then(()=>rCot())}if(n=='menu')rMenu();scrollTo(0,0)}
+ if(n=='semana')rSem();if(n=='cot')rCot();if(n=='menu')rMenu();scrollTo(0,0)}
 function rMenu(){const cr=L.filter(i=>st(i)[0]=='Crítico').length,pr=L.filter(i=>st(i)[1]!='ok').length;
  $('mn').innerHTML=[['semana','🛒','Compra da semana',pr?pr+' itens para comprar':'Nada urgente agora','linear-gradient(135deg,#2B2F4A,#4B5486)'],
  ['cot','💲','Cotação','Histórico de preços e fornecedores','linear-gradient(135deg,#F5A300,#F7C01B);color:#2B2F4A'],
@@ -84,21 +89,29 @@ function rSem(){const t=$('sq').value.trim().toLowerCase();
   <div class="row"><input type="number" inputmode="decimal" step="any" placeholder="Qtd (${i.unidade})" value="${s.q}" oninput="S['${i.id}'].q=this.value;rTot()"><input type="number" inputmode="decimal" step="any" placeholder="Valor total R$" value="${s.v}" oninput="S['${i.id}'].v=this.value;rTot()"></div></div>`}).join('');rTot()}
 function rTot(){const m=L.filter(i=>+S[i.id]?.q>0),v=m.reduce((s,i)=>s+(+S[i.id].v||0),0);
  $('srs').innerHTML=`<div class="card"><b>${m.length}</b> itens na compra${v?` • total R$ ${v.toFixed(2)}`:''}</div>`}
-let COT=[];
-function rCot(){const t=$('cq2').value.trim().toLowerCase(),a=L.filter(i=>!t||i.nome.toLowerCase().includes(t));
- $('cl2').innerHTML=a.map(i=>{const c=CP.filter(x=>x.itemId==i.id&&x.qtd>0&&x.valor>0).map(x=>({...x,p:x.valor/x.qtd}));
- if(!c.length)return `<div class="card"><b>${esc(i.nome)}</b><br><small>Sem compras reais com valor registrado ainda.</small></div>`;
- const ps=c.map(x=>x.p),med=ps.reduce((s,x)=>s+x,0)/ps.length,mn=c.reduce((m,x)=>x.p<m.p?x:m),fo={};c.forEach(x=>{const k=(x.fornecedor||'sem fornecedor').trim()||'sem fornecedor';(fo[k]=fo[k]||[]).push(x.p)});
- const fs=Object.entries(fo).map(([k,v])=>[k,v.reduce((s,x)=>s+x,0)/v.length]).sort((x,y)=>x[1]-y[1]),u=i.unidade,m2=x=>'R$ '+x.toFixed(2);
- return `<div class="card"><b>${esc(i.nome)}</b> <small>(preço por ${u})</small><br>Último <b>${m2(c[0].p)}</b> • Média <b>${m2(med)}</b> • Mais barato <b>${m2(mn.p)}</b> <small>(${dBR(mn.data)})</small>${fs.length>1?'<br><small>Fornecedores (média): '+fs.map(f=>esc(f[0])+' '+m2(f[1])).join(' • ')+'</small>':''}<details><summary>Ver compras reais (${c.length})</summary>${c.slice(0,12).map(x=>`<small>${dBR(x.data)} • ${fq(x.qtd)} ${u} • ${m2(x.p)}/${u}${x.fornecedor?' • '+esc(x.fornecedor):''} • ${'★'.repeat(x.qualidade||0)}</small><br>`).join('')}</details></div>`}).join('')||'<div class="card">Nenhum item encontrado.</div>';rCotHist()}
-function rCotHist(){const t=($('cotBusca')?.value||'').trim().toLowerCase(),a=COT.filter(c=>!t||String(c.nome||'').toLowerCase().includes(t)||String(c.obs||'').toLowerCase().includes(t)||(c.estabelecimentos||[]).some(e=>String(e.nome||'').toLowerCase().includes(t));
- $('cotHistorico').innerHTML=a.length?a.slice().sort((x,y)=>(y.data||'').localeCompare(x.data||'')).map(c=>{const ps=(c.estabelecimentos||[]).filter(e=>+e.preco>0).sort((x,y)=>+x.preco-+y.preco),u=c.unidade||'un',fmt=v=>'R$ '+(+v).toFixed(2);return `<div class="card"><b>${esc(c.nome||'Produto')}</b> <small>• ${dBR(c.data||'')}</small><br>${ps.length?`<span class="tag ok">Menor preço: ${fmt(ps[0].preco)}/${u}</span><br>${ps.map((e,k)=>`<small>${k===0?'🏆 ':''}${esc(e.nome)} • ${fmt(e.preco)}/${u}</small><br>`).join('')}`:'Sem preços registrados'}${c.obs?`<small>Obs.: ${esc(c.obs)}</small>`:''}<button class="s" onclick="cotExcluir('${c.id}')">🗑 Excluir pesquisa</button></div>`}).join(''):'<div class="card">Nenhuma pesquisa salva ainda.</div>'}
-async function carregarCotacoes(){try{COT=(await getDocs(query(collection(db,'cotacoes'),orderBy('data','desc'),limit(300)))).docs.map(d=>({id:d.id,...d.data()}))}catch(e){COT=[];console.warn('Falha ao carregar cotacoes',e)}}
-function cotRenderLinhas(){ $('cotLinhas').innerHTML=(window.COT_LINHAS||[]).map((x,k)=>`<div class="card cotLinha"><label>Estabelecimento/fornecedor</label><input class="cotNome" placeholder="Mercado, distribuidora..." value="${esc(x.nome||'')}"><label>Preço por ${esc(L.find(i=>i.id===$('cotItem').value)?.unidade||'un')} (R$)</label><input class="cotPreco" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" value="${esc(x.preco||'')}"><button class="s" onclick="cotRemLinha(${k})">Remover</button></div>`).join('')}
-function cotAbrir(){ $('cotItem').innerHTML=L.map(i=>`<option value="${i.id}">${esc(i.nome)} (${esc(i.unidade)})</option>`).join('');$('cotData').value=hoje();window.COT_LINHAS=[{nome:'',preco:''},{nome:'',preco:''}];cotRenderLinhas();$('cotForm').classList.remove('hide')}
-function cotAnalise(){const groups={};COT.forEach(c=>(groups[c.itemId||c.nome]=groups[c.itemId||c.nome]||[]).push(c));const entries=Object.values(groups).map(g=>{const c=g[0],all=g.flatMap(x=>(x.estabelecimentos||[]).filter(e=>+e.preco>0).map(e=>({nome:e.nome,preco:+e.preco,data:x.data}))).sort((a,b)=>a.preco-b.preco);return {nome:c.nome,u:c.unidade,all}});$('cotAnaliseBox').innerHTML=entries.length?entries.map(x=>`<div><b>${esc(x.nome)}</b><br>${x.all.length?`Menor preço: <b>R$ ${x.all[0].preco.toFixed(2)}/${esc(x.u||'un')}</b> • ${esc(x.all[0].nome)}<br><small>${x.all.length} preços registrados</small>`:'Sem preços'} </div><hr>`).join(''):'Nenhuma pesquisa salva para analisar.';$('cotAnaliseBox').classList.remove('hide')}
-function cotExportar(){const rows=[['Produto','Data','Estabelecimento','Preço','Unidade','Observações']];COT.forEach(c=>(c.estabelecimentos||[]).forEach(e=>rows.push([c.nome,c.data,e.nome,e.preco,c.unidade,c.obs||''])));const csv=rows.map(r=>r.map(v=>`"${String(v??'').replaceAll('"','""')}"`).join(';')).join('\n'),blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='comparativo-cotacoes.csv';a.click();URL.revokeObjectURL(url)}
-async function carregar(){L=await itens();await carCP();await carregarCotacoes();rHoje();rTiles();rLista();rHist();rMenu()}
+function qRows(){return [...document.querySelectorAll('.qrow')].map(r=>({
+ fornecedor:r.querySelector('.qfor').value.trim(),preco:+r.querySelector('.qpreco').value||0,
+ unidade:r.querySelector('.qun').value.trim()||'un',obs:r.querySelector('.qobs').value.trim()
+})).filter(x=>x.fornecedor&&x.preco>0)}
+function qAddRow(){const d=document.createElement('div');d.className='qrow card';
+ d.innerHTML='<div class="row"><input class="qfor" placeholder="Estabelecimento / fornecedor"><input class="qpreco" type="number" step="0.01" min="0" placeholder="Preço R$"></div><div class="row"><input class="qun" placeholder="Unidade (kg, L, un...)"><input class="qobs" placeholder="Observação (opcional)"></div>';
+ $('qfornecedores').appendChild(d)}
+async function rCot(){
+ const t=$('cq2').value.trim().toLowerCase(),a=L.filter(i=>!t||i.nome.toLowerCase().includes(t));
+ const quotes=(await getDocs(query(collection(db,'cotacoes'),orderBy('data','desc'),limit(500)))).docs.map(x=>({...x.data(),id:x.id}));
+ $('cl2').innerHTML=a.map(i=>{
+  const c=CP.filter(x=>x.itemId==i.id&&x.qtd>0&&x.valor>0).map(x=>({...x,p:x.valor/x.qtd}));
+  const ps=c.map(x=>x.p),med=ps.length?ps.reduce((s,x)=>s+x,0)/ps.length:null,mn=c.length?c.reduce((m,x)=>x.p<m.p?x:m):null;
+  const fo={};c.forEach(x=>{const k=(x.fornecedor||'sem fornecedor').trim()||'sem fornecedor';(fo[k]=fo[k]||[]).push(x.p)});
+  const fs=Object.entries(fo).map(([k,v])=>[k,v.reduce((s,x)=>s+x,0)/v.length]).sort((x,y)=>x[1]-y[1]);
+  const q=quotes.filter(x=>x.itemId==i.id),best=q.length?q.reduce((m,x)=>x.preco<m.preco?x:m):null;
+  const qhtml=q.length?`<div class="card"><b>Pesquisas salvas (${q.length})</b><br>${best?`<span class="tag ok">Menor preço: R$ ${best.preco.toFixed(2)} • ${esc(best.fornecedor)}</span><br>`:''}${q.slice(0,10).map(x=>`<small>${dBR(x.data)} • ${esc(x.fornecedor||'Fornecedor')} • R$ ${(+x.preco||0).toFixed(2)}/${esc(x.unidade||i.unidade)}${x.obs?' • '+esc(x.obs):''}</small><br>`).join('')}</div>`:'<small>Sem pesquisas salvas.</small>';
+  const m2=x=>'R$ '+x.toFixed(2);
+  return `<div class="card"><b>${esc(i.nome)}</b> <small>(preço por ${i.unidade})</small><br>${c.length?`Último <b>${m2(c[0].p)}</b> • Média <b>${m2(med)}</b> • Mais barato <b>${m2(mn.p)}</b> <small>(${dBR(mn.data)})</small>${fs.length>1?'<br><small>Fornecedores (média): '+fs.map(f=>esc(f[0])+' '+m2(f[1])).join(' • ')+'</small>':''}`:'<small>Sem compras com valor registrado ainda.</small>'}
+  <details><summary>Ver compras (${c.length})</summary>${c.slice(0,12).map(x=>`<small>${dBR(x.data)} • ${fq(x.qtd)} ${i.unidade} • ${m2(x.p)}/${i.unidade}${x.fornecedor?' • '+esc(x.fornecedor):''} • ${'★'.repeat(x.qualidade||0)}</small><br>`).join('')}</details>${qhtml}</div>`
+ }).join('')||'<div class="card">Nenhum item encontrado.</div>'
+}
+async function carregar(){L=await itens();await carCP();rHoje();rTiles();rLista();rHist();rMenu()}
 function rHoje(){
  if(!L.length)return $('hoje').innerHTML='<div class="card"><b>Nenhum item cadastrado ainda.</b><br><small>Vá em Estoque e carregue os itens do cardápio.</small><button class="b" onclick="setAba(\'est\')">Ir para Estoque</button></div>';
  const cr=L.filter(i=>st(i)[0]=='Crítico').length,ba=L.filter(i=>st(i)[0]=='Baixo').length,vc=L.filter(i=>venc(i)!==null&&venc(i)<=3);
@@ -150,12 +163,11 @@ Object.assign(window,{setAba,rTot:()=>rTot(),
   L.forEach(i=>{const k=tds.find(x=>x.nome.toLowerCase()==i.nome.toLowerCase());if(!k)return;const u=i.unidade;
    const o={unidade:k.unidade,perecivel:false,atualizadoEm:serverTimestamp()};
    if(/açaí|kiwi|banana|uva/i.test(i.nome))o.validade='';
-   if(u!=k.unidade){const f=(u=='g'&&(k.unidade=='kg'||k.unidade=='L'))?.001:(u=='pct'&&k.unidade=='un'&&/^copo/i.test(i.nome))?50:0;
+   if(u!=k.unidade){const f=(u=='g'&&(k.unidade=='kg'||k.unidade=='L')) ? 0.001 : ((u=='pct'&&k.unidade=='un'&&/^copo/i.test(i.nome)) ? 50 : 0);
     o.minimo=k.minimo;o.estoque=+((i.estoque||0)*f).toFixed(3);o.consumoMedio=+((i.consumoMedio||0)*f).toFixed(3);}
    if(u!=k.unidade||o.validade===''||i.perecivel){b.update(doc(db,'itens',i.id),o);c++}});
   if(!c)return alert('Nada para atualizar: os itens já estão no padrão novo.');
   try{await b.commit();await carregar();alert(c+' itens atualizados ✔')}catch(e){alert('Não salvou: '+e.message)}},
- cotRemLinha:k=>{window.COT_LINHAS.splice(k,1);cotRenderLinhas()},cotExcluir:async id=>{if(!confirm('Excluir esta pesquisa de preços?'))return;try{await deleteDoc(doc(db,'cotacoes',id));await carregarCotacoes();rCot()}catch(e){alert('Falha ao excluir: '+e.message)}},
  regSemana:async()=>{const m=L.filter(i=>+S[i.id]?.q>0);if(!m.length)return alert('Digite a quantidade de pelo menos um item.');
   if(!confirm('Registrar '+m.length+' itens e atualizar o estoque?'))return;
   const b=writeBatch(db),d=$('sd').value||hoje(),f=$('sf').value;
@@ -179,8 +191,6 @@ $('na').onclick=async()=>{const n=$('nn').value.trim();if(!n||$('nm').value===''
  const b=writeBatch(db);b.set(doc(collection(db,'itens')),novo({nome:n,categoria:$('nc').value,unidade:$('nu').value,minimo:+$('nm').value,perecivel:false}));await b.commit();
  $('nn').value=$('nm').value='';q='';$('bq').value='';$('sheet').classList.add('hide');await carregar()};
 $('seed').onclick=async()=>{const b=writeBatch(db);[...CAT.cons,...CAT.emb].filter(c=>!mesmo(c.nome)).forEach(c=>b.set(doc(collection(db,'itens')),novo(c)));await b.commit();await carregar()};
-$('cotNova').onclick=cotAbrir;$('cotAddLinha').onclick=()=>{window.COT_LINHAS.push({nome:'',preco:''});cotRenderLinhas()};$('cotCancelar').onclick=()=>$('cotForm').classList.add('hide');$('cotAnalise').onclick=cotAnalise;$('cotBaixar').onclick=cotExportar;$('cotBusca').oninput=rCotHist;
-$('cotSalvar').onclick=async()=>{const item=L.find(i=>i.id===$('cotItem').value);if(!item)return alert('Selecione um produto.');const linhas=[...document.querySelectorAll('.cotLinha')].map(el=>({nome:el.querySelector('.cotNome').value.trim(),preco:+el.querySelector('.cotPreco').value})).filter(x=>x.nome&&x.preco>0);if(!linhas.length)return alert('Informe ao menos um estabelecimento e preço válido.');const data=$('cotData').value||hoje(),obs=$('cotObs').value.trim();try{const ref=doc(collection(db,'cotacoes'));const b=writeBatch(db);b.set(ref,{itemId:item.id,nome:item.nome,unidade:item.unidade,data,estabelecimentos:linhas,obs,criadoEm:serverTimestamp()});await b.commit();$('cotForm').classList.add('hide');$('cotObs').value='';await carregarCotacoes();rCot();alert('Pesquisa salva. Não alterou compra nem estoque.')}catch(e){alert('Não foi possível salvar. Verifique se a coleção cotacoes está liberada nas regras do Firestore.\n'+e.message)}};
 $('tabs').innerHTML=T.map(t=>`<button onclick="setAba('${t[0]}')">${t[1]}</button>`).join('');
 $('dt').textContent=dBR(hoje());$('out').onclick=sair;
 await carregar();setAba('menu');avisos('comprador',L);
