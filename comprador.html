@@ -15,15 +15,20 @@ addEventListener("error",function(e){m(e.message||("não carregou "+(e.target&&(
 </section>
 <section id="cot" class="hide">
  <h2>💲 Cotação e histórico de preços</h2>
- <div class="card"><h3>🔎 Nova pesquisa de preços</h3>
- <small>Pesquisas não registram compra nem alteram estoque.</small>
- <select id="qproduto"><option value="">Selecione o produto</option></select>
- <input id="qdata" type="date"><div id="qfornecedores"></div>
- <button class="b" id="qadd">＋ Adicionar fornecedor</button>
- <button class="b" id="qsave">💾 Salvar pesquisa</button></div>
- <div class="card"><h3>📊 Analisar pesquisas</h3>
- <input id="cq2" placeholder="🔎 Buscar item" autocomplete="off">
- <button class="b" id="qdownload">⬇️ Baixar comparativo CSV</button></div>
+ <div class="card">
+  <h3>🔎 Nova pesquisa de preços</h3>
+  <small>Registre preços encontrados em diferentes estabelecimentos. Pesquisa não é compra e não altera estoque.</small>
+  <select id="qproduto"><option value="">Selecione o produto</option></select>
+  <input id="qdata" type="date">
+  <div id="qfornecedores"></div>
+  <button class="b" id="qadd">＋ Adicionar fornecedor</button>
+  <button class="b" id="qsave">💾 Salvar pesquisa</button>
+ </div>
+ <div class="card">
+  <h3>📊 Comparar pesquisas</h3>
+  <input id="cq2" placeholder="🔎 Buscar produto" autocomplete="off">
+  <button class="s" id="qdownload">⬇️ Baixar comparativo CSV</button>
+ </div>
  <div id="cl2"></div>
 </section>
 <section id="est" class="hide">
@@ -89,29 +94,34 @@ function rSem(){const t=$('sq').value.trim().toLowerCase();
   <div class="row"><input type="number" inputmode="decimal" step="any" placeholder="Qtd (${i.unidade})" value="${s.q}" oninput="S['${i.id}'].q=this.value;rTot()"><input type="number" inputmode="decimal" step="any" placeholder="Valor total R$" value="${s.v}" oninput="S['${i.id}'].v=this.value;rTot()"></div></div>`}).join('');rTot()}
 function rTot(){const m=L.filter(i=>+S[i.id]?.q>0),v=m.reduce((s,i)=>s+(+S[i.id].v||0),0);
  $('srs').innerHTML=`<div class="card"><b>${m.length}</b> itens na compra${v?` • total R$ ${v.toFixed(2)}`:''}</div>`}
-function qRows(){return [...document.querySelectorAll('.qrow')].map(r=>({
- fornecedor:r.querySelector('.qfor').value.trim(),preco:+r.querySelector('.qpreco').value||0,
- unidade:r.querySelector('.qun').value.trim()||'un',obs:r.querySelector('.qobs').value.trim()
-})).filter(x=>x.fornecedor&&x.preco>0)}
-function qAddRow(){const d=document.createElement('div');d.className='qrow card';
- d.innerHTML='<div class="row"><input class="qfor" placeholder="Estabelecimento / fornecedor"><input class="qpreco" type="number" step="0.01" min="0" placeholder="Preço R$"></div><div class="row"><input class="qun" placeholder="Unidade (kg, L, un...)"><input class="qobs" placeholder="Observação (opcional)"></div>';
+function qAddRow(){const d=document.createElement('div');d.className='card qrow';
+ d.innerHTML='<input class="qfor" placeholder="Estabelecimento / fornecedor"><input class="qpreco" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Preço (R$)"><input class="qun" placeholder="Unidade (ex.: kg, L, un)"><input class="qobs" placeholder="Observação opcional">';
  $('qfornecedores').appendChild(d)}
+function qRows(){return [...document.querySelectorAll('.qrow')].map(r=>({
+ fornecedor:r.querySelector('.qfor').value.trim(),
+ preco:Number(r.querySelector('.qpreco').value),
+ unidade:r.querySelector('.qun').value.trim(),
+ obs:r.querySelector('.qobs').value.trim()
+ })).filter(x=>x.fornecedor&&Number.isFinite(x.preco)&&x.preco>0)}
 async function rCot(){
- const t=$('cq2').value.trim().toLowerCase(),a=L.filter(i=>!t||i.nome.toLowerCase().includes(t));
- const quotes=(await getDocs(query(collection(db,'cotacoes'),orderBy('data','desc'),limit(500)))).docs.map(x=>({...x.data(),id:x.id}));
+ const t=$('cq2').value.trim().toLowerCase();
+ const a=L.filter(i=>!t||i.nome.toLowerCase().includes(t));
+ let quotes=[];
+ try{quotes=(await getDocs(query(collection(db,'cotacoes'),orderBy('data','desc'),limit(500)))).docs.map(x=>({id:x.id,...x.data()}))}
+ catch(e){console.warn('Falha ao ler pesquisas de cotação:',e)}
  $('cl2').innerHTML=a.map(i=>{
   const c=CP.filter(x=>x.itemId==i.id&&x.qtd>0&&x.valor>0).map(x=>({...x,p:x.valor/x.qtd}));
-  const ps=c.map(x=>x.p),med=ps.length?ps.reduce((s,x)=>s+x,0)/ps.length:null,mn=c.length?c.reduce((m,x)=>x.p<m.p?x:m):null;
-  const fo={};c.forEach(x=>{const k=(x.fornecedor||'sem fornecedor').trim()||'sem fornecedor';(fo[k]=fo[k]||[]).push(x.p)});
-  const fs=Object.entries(fo).map(([k,v])=>[k,v.reduce((s,x)=>s+x,0)/v.length]).sort((x,y)=>x[1]-y[1]);
-  const q=quotes.filter(x=>x.itemId==i.id),best=q.length?q.reduce((m,x)=>x.preco<m.preco?x:m):null;
-  const qhtml=q.length?`<div class="card"><b>Pesquisas salvas (${q.length})</b><br>${best?`<span class="tag ok">Menor preço: R$ ${best.preco.toFixed(2)} • ${esc(best.fornecedor)}</span><br>`:''}${q.slice(0,10).map(x=>`<small>${dBR(x.data)} • ${esc(x.fornecedor||'Fornecedor')} • R$ ${(+x.preco||0).toFixed(2)}/${esc(x.unidade||i.unidade)}${x.obs?' • '+esc(x.obs):''}</small><br>`).join('')}</div>`:'<small>Sem pesquisas salvas.</small>';
-  const m2=x=>'R$ '+x.toFixed(2);
-  return `<div class="card"><b>${esc(i.nome)}</b> <small>(preço por ${i.unidade})</small><br>${c.length?`Último <b>${m2(c[0].p)}</b> • Média <b>${m2(med)}</b> • Mais barato <b>${m2(mn.p)}</b> <small>(${dBR(mn.data)})</small>${fs.length>1?'<br><small>Fornecedores (média): '+fs.map(f=>esc(f[0])+' '+m2(f[1])).join(' • ')+'</small>':''}`:'<small>Sem compras com valor registrado ainda.</small>'}
-  <details><summary>Ver compras (${c.length})</summary>${c.slice(0,12).map(x=>`<small>${dBR(x.data)} • ${fq(x.qtd)} ${i.unidade} • ${m2(x.p)}/${i.unidade}${x.fornecedor?' • '+esc(x.fornecedor):''} • ${'★'.repeat(x.qualidade||0)}</small><br>`).join('')}</details>${qhtml}</div>`
- }).join('')||'<div class="card">Nenhum item encontrado.</div>'
+  const med=c.length?c.reduce((s,x)=>s+x.p,0)/c.length:null;
+  const mn=c.length?c.reduce((m,x)=>x.p<m.p?x:m):null;
+  const q=quotes.filter(x=>x.itemId==i.id).sort((x,y)=>(y.data||'').localeCompare(x.data||''));
+  const best=q.length?q.reduce((m,x)=>+x.preco<+m.preco?x:m):null;
+  const fmt=v=>'R$ '+Number(v).toFixed(2);
+  const history=c.length?`Último preço pago: <b>${fmt(c[0].p)}</b> • Média: <b>${fmt(med)}</b> • Menor compra: <b>${fmt(mn.p)}</b> <small>(${dBR(mn.data)})</small>`:'<small>Sem compras reais com preço registrado.</small>';
+  const research=q.length?`<div class="card"><b>Pesquisas registradas (${q.length})</b>${best?`<p><span class="tag ok">Menor cotação: ${fmt(best.preco)} • ${esc(best.fornecedor)}</span></p>`:''}${q.slice(0,20).map(x=>`<small>${dBR(x.data)} • ${esc(x.fornecedor||'Fornecedor')} • ${fmt(x.preco)}/${esc(x.unidade||i.unidade)}${x.obs?' • '+esc(x.obs):''}</small><br>`).join('')}</div>`:'<small>Nenhuma pesquisa registrada.</small>';
+  return `<div class="card"><b>${esc(i.nome)}</b><br>${history}<details><summary>Ver compras reais (${c.length})</summary>${c.slice(0,15).map(x=>`<small>${dBR(x.data)} • ${fq(x.qtd)} ${i.unidade} • ${fmt(x.p)}/${i.unidade}${x.fornecedor?' • '+esc(x.fornecedor):''}</small><br>`).join('')}</details>${research}</div>`
+ }).join('')||'<div class="card">Nenhum item encontrado.</div>';
 }
-async function carregar(){L=await itens();await carCP();rHoje();rTiles();rLista();rHist();rMenu()}
+async function carregar(){L=await itens();$('qproduto').innerHTML='<option value="">Selecione o produto</option>'+L.slice().sort((a,b)=>a.nome.localeCompare(b.nome)).map(i=>`<option value="${i.id}">${esc(i.nome)}</option>`).join('');await carCP();rHoje();rTiles();rLista();rHist();rMenu()}
 function rHoje(){
  if(!L.length)return $('hoje').innerHTML='<div class="card"><b>Nenhum item cadastrado ainda.</b><br><small>Vá em Estoque e carregue os itens do cardápio.</small><button class="b" onclick="setAba(\'est\')">Ir para Estoque</button></div>';
  const cr=L.filter(i=>st(i)[0]=='Crítico').length,ba=L.filter(i=>st(i)[0]=='Baixo').length,vc=L.filter(i=>venc(i)!==null&&venc(i)<=3);
@@ -163,7 +173,7 @@ Object.assign(window,{setAba,rTot:()=>rTot(),
   L.forEach(i=>{const k=tds.find(x=>x.nome.toLowerCase()==i.nome.toLowerCase());if(!k)return;const u=i.unidade;
    const o={unidade:k.unidade,perecivel:false,atualizadoEm:serverTimestamp()};
    if(/açaí|kiwi|banana|uva/i.test(i.nome))o.validade='';
-   if(u!=k.unidade){const f=(u=='g'&&(k.unidade=='kg'||k.unidade=='L')) ? 0.001 : ((u=='pct'&&k.unidade=='un'&&/^copo/i.test(i.nome)) ? 50 : 0);
+   if(u!=k.unidade){const f=(u=='g'&&(k.unidade=='kg'||k.unidade=='L'))?.001:(u=='pct'&&k.unidade=='un'&&/^copo/i.test(i.nome))?50:0;
     o.minimo=k.minimo;o.estoque=+((i.estoque||0)*f).toFixed(3);o.consumoMedio=+((i.consumoMedio||0)*f).toFixed(3);}
    if(u!=k.unidade||o.validade===''||i.perecivel){b.update(doc(db,'itens',i.id),o);c++}});
   if(!c)return alert('Nada para atualizar: os itens já estão no padrão novo.');
@@ -192,6 +202,30 @@ $('na').onclick=async()=>{const n=$('nn').value.trim();if(!n||$('nm').value===''
  $('nn').value=$('nm').value='';q='';$('bq').value='';$('sheet').classList.add('hide');await carregar()};
 $('seed').onclick=async()=>{const b=writeBatch(db);[...CAT.cons,...CAT.emb].filter(c=>!mesmo(c.nome)).forEach(c=>b.set(doc(collection(db,'itens')),novo(c)));await b.commit();await carregar()};
 $('tabs').innerHTML=T.map(t=>`<button onclick="setAba('${t[0]}')">${t[1]}</button>`).join('');
+$('qproduto').innerHTML='<option value="">Selecione o produto</option>'+L.slice().sort((a,b)=>a.nome.localeCompare(b.nome)).map(i=>`<option value="${i.id}">${esc(i.nome)}</option>`).join('');
+$('qdata').value=hoje();qAddRow();
+$('qadd').onclick=qAddRow;
+$('cq2').oninput=rCot;
+$('qsave').onclick=async()=>{
+ const item=L.find(i=>i.id===$('qproduto').value),data=$('qdata').value||hoje(),rows=qRows();
+ if(!item)return alert('Selecione um produto.');
+ if(!rows.length)return alert('Informe ao menos um fornecedor e preço válido.');
+ const batch=writeBatch(db),groupId=doc(collection(db,'cotacoes')).id;
+ rows.forEach(x=>batch.set(doc(collection(db,'cotacoes')),{itemId:item.id,nome:item.nome,fornecedor:x.fornecedor,preco:x.preco,unidade:x.unidade||item.unidade,data,obs:x.obs,grupoPesquisa:groupId,criadoEm:serverTimestamp()}));
+ try{await batch.commit();$('qfornecedores').innerHTML='';qAddRow();await rCot();alert('Pesquisa salva. Não alterou compras nem estoque.')}
+ catch(e){alert('Erro ao salvar pesquisa: '+e.message)}
+};
+$('qdownload').onclick=async()=>{
+ try{
+  const qs=(await getDocs(query(collection(db,'cotacoes'),orderBy('data','desc'),limit(500)))).docs.map(d=>d.data());
+  if(!qs.length)return alert('Nenhuma cotação salva para exportar.');
+  const rows=[['Produto','Data','Fornecedor','Preço','Unidade','Observação'],...qs.map(x=>[x.nome,x.data,x.fornecedor,x.preco,x.unidade,x.obs||''])];
+  const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(';')).join('\r\n');
+  const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='comparativo-cotacoes.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(e){alert('Falha ao exportar: '+e.message)}
+};
+
 $('dt').textContent=dBR(hoje());$('out').onclick=sair;
 await carregar();setAba('menu');avisos('comprador',L);
 </script><script>if("serviceWorker" in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js")})</script></body></html>
