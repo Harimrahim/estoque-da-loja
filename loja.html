@@ -5,35 +5,41 @@ addEventListener("error",function(e){m(e.message||("não carregou "+(e.target&&(
 <header><img src="logo.png" alt=""><h1>Painel da Loja<br><small id="dt" style="color:#fffc"></small></h1><a id="nav" class="hide" href="comprador.html">Comprador</a><button id="out">Menu</button></header>
 <main>
 <div id="seg" class="card hide"><b>Hoje é segunda!</b> Este fechamento também registra o total da semana para o giro.</div>
-<div id="info" class="card"></div><div id="lista"></div>
+<div id="info" class="card"></div><div id="categorias" class="tiles"></div><div id="lista"></div><button id="faboutros" class="fab hide" type="button">＋ Novo item</button><div id="addoutros" class="card hide"><h2>➕ Adicionar item em Outros</h2><small>Cadastre aqui produtos que não pertencem a Consumíveis nem Embalagens.</small><input id="onome" placeholder="Nome do item"><div class="row"><select id="ounidade"><option value="un">Unidade (un)</option><option value="kg">Quilograma (kg)</option><option value="L">Litro (L)</option><option value="cx">Caixa (cx)</option></select><input id="omin" type="number" min="0" step="any" placeholder="Estoque mínimo"></div><button class="b" id="adoutro">Cadastrar em Outros</button></div>
 <button class="b" id="salvar">Salvar fechamento do dia</button>
 </main>
 <div id="pop" class="modal hide"><div><h2 style="margin-top:0">⚠️ Validade próxima</h2><div id="pl"></div><p><b>Validade próxima, é recomendável a criação de uma promoção com esse item.</b></p><button class="b" onclick="this.closest('.modal').classList.add('hide')">Entendi</button></div></div>
 <script type="module">
-import {auth,db,guard,sair,hoje,diasAte,esc,dBR,itens,$,doc,getDoc,writeBatch,serverTimestamp} from "./comum.js";
+import {auth,db,guard,sair,hoje,diasAte,esc,dBR,itens,$,doc,getDoc,writeBatch,serverTimestamp,collection} from "./comum.js";
 import {avisos} from "./avisos.js";
-const CAT={adicional:'Adicionais',base:'Açaí e bases',embalagem:'Embalagens (estimativa)',outro:'Outros'};
-let L=[],F={},eu;
+const CAT={adicional:'Consumíveis',base:'Consumíveis',embalagem:'Embalagens',outro:'Outros'};
+const GROUPS={cons:{name:'Consumíveis',icon:'🍇'},emb:{name:'Embalagens',icon:'📦'},out:{name:'Outros',icon:'🧰'}};
+let L=[],F={},eu,active='cons';
+const grp=i=>i.categoria==='embalagem'?'emb':(i.categoria==='outro'?'out':'cons');
 $('out').onclick=sair;$('dt').textContent=dBR(hoje());
 if(new Date().getDay()==1)$('seg').classList.remove('hide');
 guard(['loja','dono'],async(u,p)=>{eu=u;if(p=='dono')$('nav').classList.remove('hide');
  L=await itens();const f=await getDoc(doc(db,'fechamentos',hoje()));F=f.exists()?f.data():{};
- $('info').innerHTML=f.exists()?'✅ O fechamento de hoje já foi feito. Você pode corrigir e salvar de novo.':'Pese os itens, estime as embalagens e salve. Compras do dia já entram pelo painel do comprador.';
- if(L.length)render();else $('lista').innerHTML='<div class="card">Nenhum item cadastrado ainda. O comprador cadastra os itens no painel dele.</div>';
- alerta();avisos('loja',L)});
-function render(){let h='';
- for(const c in CAT){const g=L.filter(i=>(CAT[i.categoria]?i.categoria:'outro')==c);if(!g.length)continue;h+=`<h2>${CAT[c]}</h2>`;
-  for(const i of g)h+=`<div class="card"><b>${esc(i.nome)}</b> <small>(último: ${+(+i.estoque).toFixed(2)} ${i.unidade})</small><div class="row"><input id="q_${i.id}" type="number" inputmode="decimal" min="0" step="any" placeholder="Quanto tem? (${i.unidade})" value="${F.contagens?.[i.id]??''}"></div><button type="button" class="s" onclick="this.nextElementSibling.classList.toggle('hide')">📅 Validade (opcional)${i.validade?': '+dBR(i.validade):''}</button><div class="${i.validade?'':'hide'}"><input id="v_${i.id}" type="date" value="${i.validade||''}"><small>Validade do lote mais antigo que está na loja.</small></div></div>`}
- $('lista').innerHTML=h}
+ $('info').innerHTML=f.exists()?'✅ O fechamento de hoje já foi feito. Você pode corrigir e salvar de novo.':'Selecione uma categoria para conferir e atualizar o estoque. As categorias ficam separadas para facilitar a conferência.';
+ renderCats();render();alerta();avisos('loja',L)});
+function renderCats(){const counts={cons:L.filter(i=>grp(i)=='cons').length,emb:L.filter(i=>grp(i)=='emb').length,out:L.filter(i=>grp(i)=='out').length};
+ $('categorias').innerHTML=Object.entries(GROUPS).map(([k,g])=>`<button class="tile ${active==k?'on':''}" onclick="catLoja('${k}')"><span>${g.icon}</span>${g.name}<small>${counts[k]} ${counts[k]==1?'item':'itens'}</small></button>`).join('')}
+function render(){let h='';const g=L.filter(i=>grp(i)==active);
+ if(!g.length){h=`<div class="card"><h2>${GROUPS[active].icon} ${GROUPS[active].name}</h2><p>Nenhum item cadastrado nesta categoria ainda.</p>${active=='out'?'<small>Use o cadastro abaixo para adicionar produtos que não se encaixam em Consumíveis ou Embalagens.</small>':''}</div>`}
+ else {h=`<h2>${GROUPS[active].icon} ${GROUPS[active].name}</h2>`;
+ for(const i of g)h+=`<div class="card"><b>${esc(i.nome)}</b> <small>(último: ${+(+i.estoque).toFixed(2)} ${i.unidade})</small><div class="row"><input id="q_${i.id}" type="number" inputmode="decimal" min="0" step="any" placeholder="Quanto tem? (${i.unidade})" value="${F.contagens?.[i.id]??''}"></div><button type="button" class="s" onclick="this.nextElementSibling.classList.toggle('hide')">📅 Validade (opcional)${i.validade?': '+dBR(i.validade):''}</button><div class="${i.validade?'':'hide'}"><input id="v_${i.id}" type="date" value="${i.validade||''}"><small>Validade do lote mais antigo que está na loja.</small></div></div>`}
+ }
+ $('lista').innerHTML=h;$('addoutros').classList.add('hide');$('faboutros').classList.toggle('hide',active!='out');
+}
+window.catLoja=k=>{active=k;renderCats();render()};$('faboutros').onclick=()=>{$('addoutros').classList.toggle('hide');if(!$('addoutros').classList.contains('hide'))$('addoutros').scrollIntoView({behavior:'smooth',block:'start'})};
+$('adoutro').onclick=async()=>{const n=$('onome').value.trim(),u=$('ounidade').value,m=$('omin').value;if(!n)return alert('Digite o nome do item.');if(m===''||+m<0)return alert('Informe o estoque mínimo.');if(L.some(i=>i.nome.trim().toLowerCase()==n.toLowerCase()))return alert('Esse item já está cadastrado.');
+ try{const b=writeBatch(db);b.set(doc(collection(db,'itens')),{nome:n,categoria:'outro',unidade:u,minimo:+m,perecivel:false,estoque:0,validade:'',consumoMedio:0,ultimoFechamento:'',atualizadoEm:serverTimestamp()});await b.commit();$('onome').value='';$('omin').value='';L=await itens();renderCats();render();alert('Item cadastrado em Outros ✔')}catch(e){alert('Não foi possível cadastrar: '+e.message)}};
 function alerta(){const v=L.filter(i=>i.validade&&i.estoque>0&&diasAte(i.validade)<=3);if(!v.length)return;
- $('pl').innerHTML=v.map(i=>{const d=diasAte(i.validade);return `<p><b>${esc(i.nome)}</b> — ${d<0?'vencido':d==0?'vence hoje':'vence em '+d+' dia(s)'} (${dBR(i.validade)})</p>`}).join('');
- $('pop').classList.remove('hide')}
-$('salvar').onclick=async()=>{
- const h=hoje(),b=writeBatch(db),c={},vs={},falta=[];
- for(const i of L){const q=$('q_'+i.id).value;if(q==='')continue;const n=+q;c[i.id]=n;
-  const v=$('v_'+i.id).value;if(v)vs[i.id]=v;
-  let m=i.consumoMedio||0;if(i.ultimoFechamento!=h&&i.estoque>=n){const u=i.estoque-n;m=m>0?.7*m+.3*u:u}
-  b.update(doc(db,'itens',i.id),{estoque:n,validade:v,consumoMedio:m,ultimoFechamento:h,atualizadoEm:serverTimestamp()})}
+ $('pl').innerHTML=v.map(i=>{const d=diasAte(i.validade);return `<p><b>${esc(i.nome)}</b> — ${d<0?'vencido':d==0?'vence hoje':'vence em '+d+' dia(s)'} (${dBR(i.validade)})</p>`}).join('');$('pop').classList.remove('hide')}
+$('salvar').onclick=async()=>{const h=hoje(),b=writeBatch(db),c={},vs={};
+ for(const i of L){const el=$('q_'+i.id);if(!el)continue;const q=el.value;if(q==='')continue;const n=+q;c[i.id]=n;const v=$('v_'+i.id)?.value||'';if(v)vs[i.id]=v;
+ let m=i.consumoMedio||0;if(i.ultimoFechamento!=h&&i.estoque>=n){const u=i.estoque-n;m=m>0?.7*m+.3*u:u}
+ b.update(doc(db,'itens',i.id),{estoque:n,validade:v,consumoMedio:m,ultimoFechamento:h,atualizadoEm:serverTimestamp()})}
  if(!Object.keys(c).length)return alert('Preencha pelo menos um item.');
  b.set(doc(db,'fechamentos',h),{data:h,contagens:{...(F.contagens||{}),...c},validades:{...(F.validades||{}),...vs},por:eu.email},{merge:true});
  if(new Date().getDay()==1){const t={};L.forEach(i=>t[i.id]=c[i.id]??i.estoque);b.set(doc(db,'giro',h),{data:h,totais:t,por:eu.email})}
